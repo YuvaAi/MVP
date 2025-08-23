@@ -8,8 +8,8 @@ export interface ContentPost {
   status?: 'draft' | 'published' | 'failed';
   postId?: string;
   platform?: string;
-  createdAt?: any;
-  updatedAt?: any;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface UserCredentials {
@@ -19,6 +19,10 @@ export interface UserCredentials {
   expiryDate?: string;
   type: string;
   userId: string;
-  createdAt?: any;
-  updatedAt?: any;
+  createdAt?: Date;
+  updatedAt?: Date;
+  // Instagram specific fields
+  instagramUserId?: string;
+  // LinkedIn specific fields
+  linkedInUserId?: string;
 }

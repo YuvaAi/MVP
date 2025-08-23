@@ -61,11 +61,12 @@ export async function publishToLinkedIn(
       postId: postId
     };
 
-  } catch (error: any) {
-    console.error('🔥 Error in LinkedIn posting:', error);
+  } catch (error: unknown) {
+    const networkError = error as Error;
+    console.error('🔥 Error in LinkedIn posting:', networkError);
     return {
       success: false,
-      error: error.message || 'Network error while posting to LinkedIn'
+      error: networkError.message || 'Network error while posting to LinkedIn'
     };
   }
 }
@@ -74,7 +75,7 @@ export async function publishToLinkedIn(
 export async function validateLinkedInCredentials(
   accessToken: string,
   linkedInUserId: string
-): Promise<{ success: boolean; profile?: any; error?: string }> {
+): Promise<{ success: boolean; profile?: Record<string, unknown>; error?: string }> {
   try {
     const response = await fetch(
       `https://api.linkedin.com/v2/people/(id:${linkedInUserId})?projection=(id,firstName,lastName,profilePicture(displayImage~:playableStreams))`,
@@ -99,10 +100,11 @@ export async function validateLinkedInCredentials(
       success: true,
       profile: data
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
-      error: error.message || 'Network error while validating LinkedIn credentials'
+      error: networkError.message || 'Network error while validating LinkedIn credentials'
     };
   }
 }

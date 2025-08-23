@@ -12,6 +12,11 @@ export interface InstagramPostResult {
   error?: string;
 }
 
+interface FacebookPermission {
+  permission: string;
+  status: string;
+}
+
 // Check Instagram permissions
 export async function checkInstagramPermissions(
   accessToken: string
@@ -30,8 +35,8 @@ export async function checkInstagramPermissions(
     }
 
     const grantedPermissions = data.data
-      .filter((perm: any) => perm.status === 'granted')
-      .map((perm: any) => perm.permission);
+      .filter((perm: FacebookPermission) => perm.status === 'granted')
+      .map((perm: FacebookPermission) => perm.permission);
 
     const requiredPermissions = [
       'instagram_basic',
@@ -48,10 +53,11 @@ export async function checkInstagramPermissions(
       permissions: grantedPermissions,
       missingPermissions: missingPermissions.length > 0 ? missingPermissions : undefined
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
-      error: error.message || 'Network error while checking permissions'
+      error: networkError.message || 'Network error while checking permissions'
     };
   }
 }
@@ -128,11 +134,12 @@ export async function publishToInstagram(
       postId: instagramPostId
     };
 
-  } catch (error: any) {
-    console.error('🔥 Error in Instagram posting:', error);
+  } catch (error: unknown) {
+    const networkError = error as Error;
+    console.error('🔥 Error in Instagram posting:', networkError);
     return {
       success: false,
-      error: error.message || 'Network error while posting to Instagram'
+      error: networkError.message || 'Network error while posting to Instagram'
     };
   }
 }
@@ -178,10 +185,11 @@ export async function validateInstagramCredentials(
       success: true,
       username: data.username
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
-      error: error.message || 'Network error while validating Instagram credentials',
+      error: networkError.message || 'Network error while validating Instagram credentials',
       missingPermissions: undefined
     };
   }

@@ -1,37 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { Facebook, Instagram, Linkedin, Upload, Wand2, Send, AlertCircle, CheckCircle, Loader2, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Facebook, Instagram, Linkedin, Wand2, Send, AlertCircle, CheckCircle, Loader2, ArrowLeft } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { generatePostContent, generateImageDescription, generateImageUrl, CONTENT_CATEGORIES } from '../api/gemini';
+import { generatePostContent, generateImageDescription, generateImageUrl } from '../api/gemini';
 import { publishToFacebook } from '../api/facebook';
 import { publishToInstagram } from '../api/instagram';
 import { publishToLinkedIn } from '../api/linkedin';
 import { createAutomaticFacebookAd } from '../api/facebookAds';
 import { saveGeneratedContent } from '../firebase/content';
 import { useAuth } from '../Contexts/AuthContext';
-import { getCredential, getCredentials } from '../firebase/firestore';
+import { getCredentials } from '../firebase/firestore';
+import { UserCredentials } from '../firebase/types';
 
 interface FacebookContentProps {
   platform: 'facebook' | 'instagram' | 'linkedin';
 }
 
-interface Credentials {
-  facebook?: {
-    pageAccessToken: string;
-    pageId: string;
-  };
-  instagram?: {
-    userAccessToken: string;
-    businessAccountId: string;
-  };
-  linkedin?: {
-    accessToken: string;
-    userId: string;
-  };
-  facebookAds?: {
-    accessToken: string;
-    adAccountId: string;
-    campaignId: string;
-  };
+interface StoredCredentials {
+  [key: string]: UserCredentials;
 }
 
 export default function FacebookContent({ platform }: FacebookContentProps) {
@@ -44,7 +29,7 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishStatus, setPublishStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
-  const [storedCredentials, setStoredCredentials] = useState<any>({});
+  const [storedCredentials, setStoredCredentials] = useState<StoredCredentials>({});
   const [hasCredentials, setHasCredentials] = useState(false);
 
   // Platform-specific configurations
@@ -81,18 +66,14 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
   const config = platformConfig[platform];
   const IconComponent = config.icon;
 
-  useEffect(() => {
-    loadAllCredentials();
-  }, [currentUser, platform]);
-
-  const loadAllCredentials = async () => {
+  const loadAllCredentials = useCallback(async () => {
     if (!currentUser) return;
 
     try {
       const { success, data } = await getCredentials(currentUser.uid);
       if (success && data) {
-        const credentialsMap: any = {};
-        data.forEach((cred: any) => {
+        const credentialsMap: StoredCredentials = {};
+        data.forEach((cred: UserCredentials) => {
           credentialsMap[cred.type] = cred;
         });
         setStoredCredentials(credentialsMap);
@@ -107,7 +88,11 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
       console.error('Error loading credentials:', error);
       setHasCredentials(false);
     }
-  };
+  }, [currentUser, platform]);
+
+  useEffect(() => {
+    loadAllCredentials();
+  }, [currentUser, platform, loadAllCredentials]);
 
   const handleGenerate = async () => {
     if (!prompt.trim()) return;
@@ -143,7 +128,7 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
       let result;
       
       switch (platform) {
-        case 'facebook':
+        case 'facebook': {
           const facebookCreds = storedCredentials.facebook;
           if (!facebookCreds) {
             throw new Error('Facebook credentials not found');
@@ -151,7 +136,7 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
           result = await publishToFacebook(
             generatedContent,
             generatedImage,
-            facebookCreds.pageId,
+            facebookCreds.pageId || '',
             facebookCreds.accessToken
           );
           
@@ -173,8 +158,9 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
             setStatusMessage('Published to Facebook successfully!');
           }
           break;
+        }
 
-        case 'instagram':
+        case 'instagram': {
           const instagramCreds = storedCredentials.instagram;
           if (!instagramCreds) {
             throw new Error('Instagram credentials not found');
@@ -182,20 +168,22 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
           result = await publishToInstagram(
             generatedContent,
             generatedImage,
-            instagramCreds.instagramUserId,
+            instagramCreds.instagramUserId || '',
             instagramCreds.accessToken
           );
           setStatusMessage('Published to Instagram successfully!');
           break;
+        }
 
-        case 'linkedin':
+        case 'linkedin': {
           const linkedInCreds = storedCredentials.linkedin;
           if (!linkedInCreds) {
             throw new Error('LinkedIn credentials not found');
           }
-          result = await publishToLinkedIn(generatedContent, linkedInCreds.linkedInUserId, linkedInCreds.accessToken);
+          result = await publishToLinkedIn(generatedContent, linkedInCreds.linkedInUserId || '', linkedInCreds.accessToken);
           setStatusMessage('Published to LinkedIn successfully!');
           break;
+        }
 
         default:
           throw new Error('Unsupported platform');
@@ -213,7 +201,7 @@ export default function FacebookContent({ platform }: FacebookContentProps) {
             category: 'General',
             prompt,
             status: 'published',
-            postId: result.postId || result.mediaId,
+            postId: result.postId,
             platform
           });
         }

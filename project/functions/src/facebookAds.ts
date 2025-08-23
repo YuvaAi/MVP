@@ -1,5 +1,5 @@
+import * as admin from 'firebase-admin';
 import * as functions from 'firebase-functions';
-import fetch from 'node-fetch';
 
 interface InstagramPostResult {
   success: boolean;
@@ -31,14 +31,13 @@ interface FacebookAdResponse {
   error?: string;
 }
 
-// Your Facebook credentials
-const FACEBOOK_CONFIG = {
-  ACCESS_TOKEN: 'EAAenecQDIdQBPMEytMSvUXZBUKDlYhOcTsEd42DBmwGQGF6vfxvVWEjEBgoBJcHnaTayZCsd2eRgMSantxDSA6QMPAygA1gYZBA0PMgOUyoi0rZA0EC7TEhwjqFmlo8FObZAQAspDuvJjQk0rSoJMIdFUGtA3MYpFIDrzNWG76VdXwKpy6ordgG5984ZBMHNCK',
-  CAMPAIGN_ID: '120228492076590606',
-  AD_ACCOUNT_ID: '1384851732634193',
-  PAGE_ID: '680559155145043',
-  INSTAGRAM_USER_ID: '17841470027857259' // Add your Instagram Business Account ID here
-};
+interface FacebookAdsCredentials {
+  ACCESS_TOKEN: string;
+  CAMPAIGN_ID: string;
+  AD_ACCOUNT_ID: string;
+  PAGE_ID: string;
+  INSTAGRAM_USER_ID?: string;
+}
 
 // Default configuration
 const DEFAULT_CONFIG = {
@@ -53,8 +52,8 @@ const DEFAULT_CONFIG = {
   ad_name: 'MarketMate Auto Ad'
 };
 
-export const createAdSetAndAd = functions.https.onCall(
-  async (data: CreateAdRequest, context: functions.https.CallableContext): Promise<FacebookAdResponse> => {
+export const createAdSetAndAd = (
+  async (data: CreateAdRequest, context: { auth?: any }): Promise<FacebookAdResponse> => {
     console.log('🚀 createAdSetAndAd function triggered');
     console.log('📦 Data received:', JSON.stringify(data, null, 2));
 
@@ -62,19 +61,13 @@ export const createAdSetAndAd = functions.https.onCall(
       // Verify user is authenticated
       if (!context.auth) {
         console.error('❌ User not authenticated');
-        throw new functions.https.HttpsError(
-          'unauthenticated',
-          'User must be authenticated to create ads'
-        );
+        throw new Error('User must be authenticated to create ads');
       }
 
       // Validate required parameters
       if (!data.post_id) {
         console.error('❌ Missing post_id');
-        throw new functions.https.HttpsError(
-          'invalid-argument',
-          'post_id is required'
-        );
+        throw new Error('post_id is required');
       }
 
       console.log('✅ Validation passed, proceeding with ad creation');
@@ -84,28 +77,37 @@ export const createAdSetAndAd = functions.https.onCall(
       const userId = context.auth.uid;
       const db = admin.firestore();
       
-      // Load Facebook Page credentials
-      const facebookCredDoc = await db.collection('credentials').doc(`${userId}_facebook`).get();
+      // Load Facebook Page credentials: users/{userId}/credentials/facebook
+      const facebookCredDoc = await db
+        .collection('users')
+        .doc(userId)
+        .collection('credentials')
+        .doc('facebook')
+        .get();
       if (!facebookCredDoc.exists) {
-        throw new functions.https.HttpsError(
-          'failed-precondition',
-          'Facebook Page credentials not found. Please add them in Credential Vault.'
-        );
+        throw new Error('Facebook Page credentials not found. Please add them in Credential Vault.');
       }
       const facebookCreds = facebookCredDoc.data();
       
-      // Load Facebook Ads credentials
-      const adsCredDoc = await db.collection('credentials').doc(`${userId}_facebook_ads`).get();
+      // Load Facebook Ads credentials: users/{userId}/credentials/facebook_ads
+      const adsCredDoc = await db
+        .collection('users')
+        .doc(userId)
+        .collection('credentials')
+        .doc('facebook_ads')
+        .get();
       if (!adsCredDoc.exists) {
-        throw new functions.https.HttpsError(
-          'failed-precondition',
-          'Facebook Ads credentials not found. Please add them in Credential Vault.'
-        );
+        throw new Error('Facebook Ads credentials not found. Please add them in Credential Vault.');
       }
       const adsCreds = adsCredDoc.data();
       
-      // Load Instagram credentials (optional)
-      const instagramCredDoc = await db.collection('credentials').doc(`${userId}_instagram`).get();
+      // Load Instagram credentials (optional): users/{userId}/credentials/instagram
+      const instagramCredDoc = await db
+        .collection('users')
+        .doc(userId)
+        .collection('credentials')
+        .doc('instagram')
+        .get();
       const instagramCreds = instagramCredDoc.exists ? instagramCredDoc.data() : null;
       
       console.log('✅ Credentials loaded successfully');
@@ -127,6 +129,8 @@ export const createAdSetAndAd = functions.https.onCall(
       });
       // Step 1: Post to Instagram if image_url and caption are provided
       let instagramPostId: string | undefined;
+      // Access token from ads credentials
+      const accessToken = FACEBOOK_CONFIG.ACCESS_TOKEN;
       if (data.image_url && data.caption && FACEBOOK_CONFIG.INSTAGRAM_USER_ID) {
         console.log('📸 Attempting Instagram post...');
         const instagramResult = await postToInstagram(
@@ -144,7 +148,6 @@ export const createAdSetAndAd = functions.https.onCall(
         }
       }
 
-      const accessToken = FACEBOOK_CONFIG.ACCESS_TOKEN;
       const adAccountId = FACEBOOK_CONFIG.AD_ACCOUNT_ID;
       const pageId = FACEBOOK_CONFIG.PAGE_ID;
       const campaignId = FACEBOOK_CONFIG.CAMPAIGN_ID;
@@ -193,23 +196,88 @@ export const createAdSetAndAd = functions.https.onCall(
       console.log('🎉 Ad creation completed successfully:', result);
       return result;
 
-    } catch (error: any) {
-      console.error('🔥 Error in createAdSetAndAd:', error);
-      
-      if (error instanceof functions.https.HttpsError) {
-        throw error;
-      }
-      
+    } catch (error: unknown) {
+      const caughtError = error as Error;
+      console.error('🔥 Error in createAdSetAndAd:', caughtError);
       const errorResult = {
         success: false,
-        error: error.message || 'Failed to create Facebook ad'
+        error: caughtError.message || 'Failed to create Facebook ad'
       };
-      
       console.error('❌ Returning error result:', errorResult);
       return errorResult;
     }
   }
 );
+
+/**
+ * Create a complete Facebook ad campaign using the Meta Marketing API
+ */
+export const createFacebookAdCampaign = async (data: any, context: { auth?: any }) => {
+  try {
+    // Verify user is authenticated
+    if (!context.auth) {
+      throw new Error('User must be authenticated to create ads');
+    }
+
+    const { userId, campaignData } = data;
+
+    if (!userId || !campaignData) {
+      throw new Error('Missing required parameters');
+    }
+
+    console.log('🚀 Creating Facebook ad campaign:', campaignData.campaignName);
+
+    // Get user credentials
+    const db = admin.firestore();
+    const userCredsDoc = await db
+      .collection('users')
+      .doc(userId)
+      .collection('credentials')
+      .doc('facebook')
+      .get();
+
+    if (!userCredsDoc.exists) {
+      throw new Error('Facebook credentials not found');
+    }
+
+    const credentials = userCredsDoc.data();
+    const accessToken = credentials?.accessToken;
+    const adAccountId = credentials?.adAccountId || process.env.FACEBOOK_AD_ACCOUNT_ID;
+    const pageId = credentials?.pageId;
+
+    if (!accessToken || !adAccountId || !pageId) {
+      throw new Error('Incomplete Facebook credentials');
+    }
+
+    // Step 1: Create campaign
+    const campaignId = await createCampaignStep(accessToken, adAccountId, campaignData);
+    console.log('✅ Campaign created:', campaignId);
+
+    // Step 2: Create ad set with budget and schedule
+    const adSetId = await createAdSetStep(accessToken, adAccountId, campaignId, campaignData);
+    console.log('✅ Ad Set created:', adSetId);
+
+    // Step 3: Create ad creative
+    const creativeId = await createAdCreativeStep(accessToken, adAccountId, adSetId, pageId, campaignData);
+    console.log('✅ Ad Creative created:', creativeId);
+
+    // Step 4: Create ad
+    const adId = await createAdStep(accessToken, adAccountId, adSetId, creativeId, campaignData);
+    console.log('✅ Ad created:', adId);
+
+    return {
+      success: true,
+      campaignId,
+      adSetId,
+      adId
+    };
+
+  } catch (error: unknown) {
+    const err = error as Error;
+    console.error('❌ Error creating Facebook ad campaign:', err);
+    throw new Error(err.message || 'Failed to create Facebook ad campaign');
+  }
+};
 
 async function postToInstagram(
   accessToken: string,
@@ -279,21 +347,29 @@ async function postToInstagram(
       instagram_post_id: instagramPostId
     };
 
-  } catch (error: any) {
-    console.error('🔥 Error in Instagram posting:', error);
+  } catch (error: unknown) {
+    const caughtError = error as Error;
+    console.error('🔥 Error in Instagram posting:', caughtError);
     return {
       success: false,
-      error: error.message || 'Failed to post to Instagram'
+      error: caughtError.message || 'Failed to post to Instagram'
     };
   }
 }
+
+type TargetingConfig = {
+  countries?: string[];
+  age_min?: number;
+  age_max?: number;
+  platforms?: string[];
+};
 
 async function createAdSet(
   accessToken: string,
   adAccountId: string,
   campaignId: string,
   dailyBudget: number,
-  targeting: any
+  targeting: TargetingConfig
 ): Promise<string> {
   console.log('🎯 Creating Ad Set with params:', {
     adAccountId,
@@ -403,5 +479,157 @@ async function createAd(
   }
 
   console.log('✅ Ad created successfully with ID:', result.id);
+  return result.id;
+}
+
+async function createCampaignStep(
+  accessToken: string,
+  adAccountId: string,
+  campaignData: any
+): Promise<string> {
+  const response = await fetch(`https://graph.facebook.com/v21.0/act_${adAccountId}/campaigns`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: campaignData.campaignName,
+      objective: campaignData.objective,
+      status: 'PAUSED',
+      special_ad_categories: [],
+      access_token: accessToken
+    })
+  });
+
+  const result = await response.json();
+  
+  if (!response.ok) {
+    throw new Error(result.error?.message || 'Failed to create campaign');
+  }
+
+  return result.id;
+}
+
+async function createAdSetStep(
+  accessToken: string,
+  adAccountId: string,
+  campaignId: string,
+  campaignData: any
+): Promise<string> {
+  const budgetCents = Math.round(campaignData.budget * 100);
+
+  const response = await fetch(`https://graph.facebook.com/v21.0/act_${adAccountId}/adsets`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: `${campaignData.campaignName} - Ad Set`,
+      campaign_id: campaignId,
+      daily_budget: budgetCents,
+      billing_event: 'IMPRESSIONS',
+      optimization_goal: 'REACH',
+      start_time: new Date(campaignData.startDate).toISOString(),
+      end_time: new Date(campaignData.endDate).toISOString(),
+      status: 'PAUSED',
+      access_token: accessToken
+    })
+  });
+
+  const result = await response.json();
+  
+  if (!response.ok) {
+    throw new Error(result.error?.message || 'Failed to create ad set');
+  }
+
+  return result.id;
+}
+
+async function createAdCreativeStep(
+  accessToken: string,
+  adAccountId: string,
+  adSetId: string,
+  pageId: string,
+  campaignData: any
+): Promise<string> {
+  // First, upload the image to Facebook
+  const imageUploadResponse = await fetch(`https://graph.facebook.com/v21.0/act_${adAccountId}/adimages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      filename: 'ad_image.jpg',
+      url: campaignData.adImage,
+      access_token: accessToken
+    })
+  });
+
+  const imageResult = await imageUploadResponse.json();
+  
+  if (!imageUploadResponse.ok) {
+    throw new Error(imageResult.error?.message || 'Failed to upload image');
+  }
+
+  const imageHash = imageResult.images?.ad_image?.hash || imageResult.hash;
+
+  // Create the ad creative
+  const creativeResponse = await fetch(`https://graph.facebook.com/v21.0/act_${adAccountId}/adcreatives`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: `Creative for Ad Set ${adSetId}`,
+      object_story_spec: {
+        page_id: pageId,
+        link_data: {
+          message: campaignData.adText,
+          image_hash: imageHash,
+          link: process.env.WEBSITE_URL || 'https://example.com'
+        }
+      },
+      access_token: accessToken
+    })
+  });
+
+  const creativeResult = await creativeResponse.json();
+  
+  if (!creativeResponse.ok) {
+    throw new Error(creativeResult.error?.message || 'Failed to create ad creative');
+  }
+
+  return creativeResult.id;
+}
+
+async function createAdStep(
+  accessToken: string,
+  adAccountId: string,
+  adSetId: string,
+  creativeId: string,
+  campaignData: any
+): Promise<string> {
+  const response = await fetch(`https://graph.facebook.com/v21.0/act_${adAccountId}/ads`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: `${campaignData.campaignName} - Ad`,
+      adset_id: adSetId,
+      creative: {
+        creative_id: creativeId
+      },
+      status: 'PAUSED',
+      access_token: accessToken
+    })
+  });
+
+  const result = await response.json();
+  
+  if (!response.ok) {
+    throw new Error(result.error?.message || 'Failed to create ad');
+  }
+
   return result.id;
 }

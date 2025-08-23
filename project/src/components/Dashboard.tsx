@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, User, BarChart3, Settings, Bell, Facebook, Instagram, Linkedin, Shield, Target } from 'lucide-react';
+import { LogOut, User, BarChart3, Settings, Bell, Facebook, Instagram, Linkedin, Shield, Target, Activity } from 'lucide-react';
+import AnalyticsTab from './AnalyticsTab';
 import { useAuth } from '../Contexts/AuthContext';
 import { logOut } from '../firebase/auth';
 
@@ -27,6 +28,8 @@ const Dashboard: React.FC = () => {
     navigate('/facebook-ads');
   };
 
+  const [activeTab, setActiveTab] = useState<'main' | 'analytics'>('main');
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -41,10 +44,10 @@ const Dashboard: React.FC = () => {
             </div>
             
             <div className="flex items-center space-x-4">
-              <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
+              <button aria-label="Notifications" className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
                 <Bell className="w-5 h-5" />
               </button>
-              <button className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
+              <button aria-label="Settings" className="p-2 text-gray-400 hover:text-gray-600 transition-colors">
                 <Settings className="w-5 h-5" />
               </button>
               <div className="flex items-center space-x-3">
@@ -69,12 +72,23 @@ const Dashboard: React.FC = () => {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">Welcome to your Dashboard</h2>
-          <p className="text-gray-600">Here's what's happening with your MarketMate account today.</p>
+        <div className="mb-6 flex items-center space-x-3">
+          <button aria-label="Overview"
+            onClick={() => setActiveTab('main')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium border ${activeTab === 'main' ? 'bg-white border-gray-300 shadow-sm' : 'text-gray-600 hover:bg-white'}`}
+          >
+            Overview
+          </button>
+          <button aria-label="Analytics"
+            onClick={() => setActiveTab('analytics')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium border flex items-center space-x-2 ${activeTab === 'analytics' ? 'bg-white border-gray-300 shadow-sm' : 'text-gray-600 hover:bg-white'}`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Analytics</span>
+          </button>
         </div>
 
-        {/* Main Dashboard Content */}
+        {activeTab === 'main' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Left Section - Social Media Platforms */}
           <div className="bg-white rounded-xl shadow-sm p-8 border border-gray-200">
@@ -147,6 +161,14 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
+
+        {activeTab === 'analytics' && (
+          <div className="bg-white rounded-xl shadow-sm p-6 border border-gray-200">
+            <h3 className="text-xl font-bold text-gray-900 mb-4">Post Analytics</h3>
+            <AnalyticsTab />
+          </div>
+        )}
       </main>
     </div>
   );

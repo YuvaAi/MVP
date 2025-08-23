@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../Contexts/AuthContext';
 import { validateFacebookCredentials, getFacebookPages } from '../api/facebook';
 import { saveCredential, getCredentials } from '../firebase/firestore';
-import { Key, Eye, EyeOff, CheckCircle, AlertCircle, Calendar, ArrowLeft } from 'lucide-react';
+import { Key, Eye, EyeOff, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import { UserCredentials } from '../firebase/types';
 
 interface FacebookPage {
   id: string;
@@ -23,7 +24,7 @@ const CredentialVault: React.FC = () => {
   const [validationStatus, setValidationStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const [validationMessage, setValidationMessage] = useState('');
   const [availablePages, setAvailablePages] = useState<FacebookPage[]>([]);
-  const [savedCredentials, setSavedCredentials] = useState<any[]>([]);
+  const [, setSavedCredentials] = useState<UserCredentials[]>([]);
   
   // Instagram state
   const [instagramAccessToken, setInstagramAccessToken] = useState('');
@@ -41,13 +42,14 @@ const CredentialVault: React.FC = () => {
   const [linkedInValidationStatus, setLinkedInValidationStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
   const [linkedInValidationMessage, setLinkedInValidationMessage] = useState('');
 
-  useEffect(() => {
-    if (currentUser) {
-      loadSavedCredentials();
-    }
-  }, [currentUser]);
+  // Facebook Ads state
+  const [adsAccessToken, setAdsAccessToken] = useState('');
+  const [adsAccountId, setAdsAccountId] = useState('');
+  const [adsCampaignId, setAdsCampaignId] = useState('');
+  const [isSavingAds, setIsSavingAds] = useState(false);
+  const [adsMessage, setAdsMessage] = useState('');
 
-  const loadSavedCredentials = async () => {
+  const loadSavedCredentials = useCallback(async () => {
     if (!currentUser) return;
     
     try {
@@ -76,10 +78,24 @@ const CredentialVault: React.FC = () => {
         setLinkedInAccessToken(linkedInCred.accessToken || '');
         setLinkedInUserId(linkedInCred.linkedInUserId || '');
       }
+
+      // Auto-load Facebook Ads credentials if they exist
+      const adsCred = credentials.find(cred => cred.type === 'facebook_ads');
+      if (adsCred) {
+        setAdsAccessToken((adsCred as any).accessToken || '');
+        setAdsAccountId((adsCred as any).adAccountId || '');
+        setAdsCampaignId((adsCred as any).campaignId || '');
+      }
     } catch (error) {
       console.error('Error loading credentials:', error);
     }
-  };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (currentUser) {
+      loadSavedCredentials();
+    }
+  }, [currentUser, loadSavedCredentials]);
 
   const validateCredentials = async () => {
     if (!accessToken.trim()) {
@@ -93,7 +109,7 @@ const CredentialVault: React.FC = () => {
     setValidationMessage('');
 
     try {
-      const validation = await validateFacebookCredentials(accessToken);
+      const validation = await validateFacebookCredentials(accessToken, pageId || '');
       
       if (validation.isValid) {
         setValidationStatus('valid');
@@ -139,10 +155,15 @@ const CredentialVault: React.FC = () => {
         createdAt: new Date().toISOString(),
         lastValidated: new Date().toISOString()
       };
-
-      await saveCredential(currentUser.uid, credentialData);
-      setValidationMessage('✅ Credentials saved successfully!');
-      await loadSavedCredentials();
+      const result = await saveCredential(currentUser.uid, credentialData);
+      if (result.success) {
+        setValidationStatus('valid');
+        setValidationMessage('✅ Credentials saved successfully!');
+        await loadSavedCredentials();
+      } else {
+        setValidationStatus('invalid');
+        setValidationMessage(`❌ Failed to save credentials: ${result.error || 'Unknown error'}`);
+      }
     } catch (error) {
       setValidationMessage(`❌ Error saving credentials: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
@@ -210,10 +231,15 @@ const CredentialVault: React.FC = () => {
         createdAt: new Date().toISOString(),
         lastValidated: new Date().toISOString()
       };
-
-      await saveCredential(currentUser.uid, credentialData);
-      setInstagramValidationMessage('✅ Instagram credentials saved successfully!');
-      await loadSavedCredentials();
+      const result = await saveCredential(currentUser.uid, credentialData);
+      if (result.success) {
+        setInstagramValidationStatus('valid');
+        setInstagramValidationMessage('✅ Instagram credentials saved successfully!');
+        await loadSavedCredentials();
+      } else {
+        setInstagramValidationStatus('invalid');
+        setInstagramValidationMessage(`❌ Failed to save Instagram credentials: ${result.error || 'Unknown error'}`);
+      }
     } catch (error) {
       setInstagramValidationMessage(`❌ Error saving Instagram credentials: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
@@ -281,10 +307,15 @@ const CredentialVault: React.FC = () => {
         createdAt: new Date().toISOString(),
         lastValidated: new Date().toISOString()
       };
-
-      await saveCredential(currentUser.uid, credentialData);
-      setLinkedInValidationMessage('✅ LinkedIn credentials saved successfully!');
-      await loadSavedCredentials();
+      const result = await saveCredential(currentUser.uid, credentialData);
+      if (result.success) {
+        setLinkedInValidationStatus('valid');
+        setLinkedInValidationMessage('✅ LinkedIn credentials saved successfully!');
+        await loadSavedCredentials();
+      } else {
+        setLinkedInValidationStatus('invalid');
+        setLinkedInValidationMessage(`❌ Failed to save LinkedIn credentials: ${result.error || 'Unknown error'}`);
+      }
     } catch (error) {
       setLinkedInValidationMessage(`❌ Error saving LinkedIn credentials: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
@@ -351,6 +382,7 @@ const CredentialVault: React.FC = () => {
                       value={pageId}
                       onChange={(e) => setPageId(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm"
+                      aria-label="Select Facebook page"
                     >
                       {availablePages.map((page) => (
                         <option key={page.id} value={page.id}>
@@ -567,6 +599,95 @@ const CredentialVault: React.FC = () => {
                     <span>{linkedInValidationMessage}</span>
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
+
+          {/* Facebook Ads Credentials */}
+          <div className="bg-red-50 rounded-xl p-6 mb-8">
+            <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center">
+              <div className="w-6 h-6 bg-gradient-to-r from-red-500 to-pink-600 rounded mr-3"></div>
+              Facebook Ads
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Access Token *</label>
+                  <input
+                    type={showToken ? 'text' : 'password'}
+                    value={adsAccessToken}
+                    onChange={(e) => setAdsAccessToken(e.target.value)}
+                    placeholder="Enter Ads Access Token"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Ad Account ID *</label>
+                  <input
+                    type="text"
+                    value={adsAccountId}
+                    onChange={(e) => setAdsAccountId(e.target.value)}
+                    placeholder="Enter Ad Account ID (act_XXXXXXXXX)"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Default Campaign ID (optional)</label>
+                  <input
+                    type="text"
+                    value={adsCampaignId}
+                    onChange={(e) => setAdsCampaignId(e.target.value)}
+                    placeholder="Enter Campaign ID"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
+                  />
+                </div>
+
+                {adsMessage && (
+                  <div className="p-3 rounded-lg text-sm border bg-white">
+                    <span className="text-gray-800">{adsMessage}</span>
+                  </div>
+                )}
+
+                <div className="flex space-x-2">
+                  <button
+                    onClick={async () => {
+                      if (!currentUser) return;
+                      if (!adsAccessToken.trim() || !adsAccountId.trim()) {
+                        setAdsMessage('❌ Please enter Access Token and Ad Account ID');
+                        return;
+                      }
+                      setIsSavingAds(true);
+                      setAdsMessage('');
+                      try {
+                        const payload = {
+                          type: 'facebook_ads',
+                          accessToken: adsAccessToken.trim(),
+                          adAccountId: adsAccountId.trim(),
+                          campaignId: adsCampaignId.trim() || undefined,
+                          createdAt: new Date().toISOString(),
+                          lastValidated: new Date().toISOString(),
+                        } as any;
+                        const result = await saveCredential(currentUser.uid, payload);
+                        if (result.success) {
+                          setAdsMessage('✅ Facebook Ads credentials saved!');
+                          await loadSavedCredentials();
+                        } else {
+                          setAdsMessage(`❌ Failed to save: ${result.error || 'Unknown error'}`);
+                        }
+                      } catch (e) {
+                        const err = e as Error;
+                        setAdsMessage(`❌ Error: ${err.message}`);
+                      } finally {
+                        setIsSavingAds(false);
+                      }
+                    }}
+                    disabled={isSavingAds}
+                    className="flex-1 bg-gradient-to-r from-red-500 to-pink-600 text-white py-2 px-4 rounded-lg hover:from-red-600 hover:to-pink-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isSavingAds ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

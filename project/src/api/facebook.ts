@@ -33,11 +33,12 @@ export async function checkFacebookPermissions(accessToken: string): Promise<{
       success: true,
       permissions: data.data || []
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
       permissions: [],
-      error: error.message || 'Network error while checking permissions'
+      error: networkError.message || 'Network error while checking permissions'
     };
   }
 }
@@ -75,12 +76,13 @@ export async function getFacebookPages(accessToken: string): Promise<{
       success: true,
       pages: data.data || []
     };
-  } catch (error: any) {
-    console.error('Network error fetching Facebook pages:', error);
+  } catch (error: unknown) {
+    const networkError = error as Error;
+    console.error('Network error fetching Facebook pages:', networkError);
     return {
       success: false,
       pages: [],
-      error: error.message || 'Network error while fetching pages'
+      error: networkError.message || 'Network error while fetching pages'
     };
   }
 }
@@ -145,10 +147,11 @@ export async function validateFacebookCredentials(accessToken: string, pageId: s
       permissions: permissionCheck.permissions
     };
 
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
-      error: error.message || 'Failed to validate Facebook credentials'
+      error: networkError.message || 'Failed to validate Facebook credentials'
     };
   }
 }
@@ -200,10 +203,11 @@ export async function publishToFacebook(
       postId: result.id
     };
 
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const networkError = error as Error;
     return {
       success: false,
-      error: error.message || 'Network error while publishing to Facebook'
+      error: networkError.message || 'Network error while publishing to Facebook'
     };
   }
 }

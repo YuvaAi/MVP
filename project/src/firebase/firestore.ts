@@ -1,11 +1,15 @@
-import { getFirestore, collection, doc, setDoc, getDoc, serverTimestamp, query, where, getDocs } from 'firebase/firestore';
+import { collection, doc, setDoc, getDoc, serverTimestamp, query, where, getDocs } from 'firebase/firestore';
 import { db } from './firebase';
 import { UserCredentials } from './types';
 
 // Firestore functions
-export const saveCredential = async (userId: string, credentialData: any) => {
+export const saveCredential = async (
+  userId: string,
+  credentialData: { type: string } & Record<string, unknown>
+) => {
   try {
-    const credentialRef = doc(db, 'credentials', `${userId}_${credentialData.type}`);
+    // Path: users/{userId}/credentials/{provider}
+    const credentialRef = doc(db, 'users', userId, 'credentials', credentialData.type);
     await setDoc(credentialRef, {
       ...credentialData,
       userId,
@@ -13,14 +17,16 @@ export const saveCredential = async (userId: string, credentialData: any) => {
       updatedAt: serverTimestamp()
     });
     return { success: true, error: null };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    const firestoreError = error as Error;
+    return { success: false, error: firestoreError.message };
   }
 };
 
 export const getCredential = async (userId: string, platform: string) => {
   try {
-    const credentialRef = doc(db, 'credentials', `${userId}_${platform}`);
+    // Path: users/{userId}/credentials/{provider}
+    const credentialRef = doc(db, 'users', userId, 'credentials', platform);
     const credentialSnap = await getDoc(credentialRef);
     
     if (credentialSnap.exists()) {
@@ -28,15 +34,17 @@ export const getCredential = async (userId: string, platform: string) => {
     } else {
       return { success: false, data: null, error: 'No credentials found' };
     }
-  } catch (error: any) {
-    return { success: false, data: null, error: error.message };
+  } catch (error: unknown) {
+    const firestoreError = error as Error;
+    return { success: false, data: null, error: firestoreError.message };
   }
 };
 
 export const getCredentials = async (userId: string) => {
   try {
-    const credentialsRef = collection(db, 'credentials');
-    const q = query(credentialsRef, where('userId', '==', userId));
+    // Path: users/{userId}/credentials
+    const credentialsRef = collection(db, 'users', userId, 'credentials');
+    const q = query(credentialsRef);
     const querySnapshot = await getDocs(q);
     
     const credentials: UserCredentials[] = [];
@@ -45,7 +53,8 @@ export const getCredentials = async (userId: string) => {
     });
     
     return { success: true, data: credentials, error: null };
-  } catch (error: any) {
-    return { success: false, data: null, error: error.message };
+  } catch (error: unknown) {
+    const firestoreError = error as Error;
+    return { success: false, data: null, error: firestoreError.message };
   }
 };

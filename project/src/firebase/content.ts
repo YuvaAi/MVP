@@ -1,4 +1,4 @@
-import { getFirestore, collection, addDoc, updateDoc, doc, query, where, orderBy, limit as qLimit, getDocs, Timestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, query, orderBy, limit as qLimit, getDocs, Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { ContentPost } from './types';
 

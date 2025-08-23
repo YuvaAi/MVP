@@ -64,11 +64,12 @@ Generate only the post content, nothing else:`;
 
       return cleanContent;
 
-    } catch (error: any) {
-      console.error(`Gemini API Error (attempt ${attempt}/${maxRetries}):`, error);
+    } catch (error: unknown) {
+      const geminiError = error as Error & { status?: number };
+      console.error(`Gemini API Error (attempt ${attempt}/${maxRetries}):`, geminiError);
       
       // Check if it's a 503 overload error - check both status and message
-      if (error.status === 503 || error.message?.includes('503') || error.message?.includes('overloaded')) {
+      if (geminiError.status === 503 || geminiError.message?.includes('503') || geminiError.message?.includes('overloaded')) {
         if (attempt < maxRetries) {
           const delay = baseDelay * Math.pow(2, attempt - 1); // Exponential backoff
           console.log(`Retrying in ${delay}ms...`);
@@ -79,13 +80,16 @@ Generate only the post content, nothing else:`;
       }
       
       // Check if it's a 429 quota exceeded error
-      if (error.status === 429 || error.message?.includes('429') || error.message?.includes('quota') || error.message?.includes('exceeded')) {
+      if (geminiError.status === 429 || geminiError.message?.includes('429') || geminiError.message?.includes('quota') || geminiError.message?.includes('exceeded')) {
         throw new Error('Daily API quota exceeded. Please wait 24 hours for quota reset or upgrade your Google Cloud billing plan.');
       }
       
-      throw new Error(`Failed to generate content: ${error.message || 'Unknown error'}`);
+      throw new Error(`Failed to generate content: ${geminiError.message || 'Unknown error'}`);
     }
   }
+  
+  // This should never be reached, but TypeScript requires it
+  throw new Error('Failed to generate content after all retries');
 }
 
 // Image Description Generation for Facebook
@@ -132,11 +136,12 @@ Generate ONLY the image description, focusing on the main subject:`;
       console.log('Generated image description:', cleanDescription);
       return cleanDescription;
 
-    } catch (error: any) {
-      console.error(`Gemini Image Description Error (attempt ${attempt}/${maxRetries}):`, error);
+    } catch (error: unknown) {
+      const geminiError = error as Error & { status?: number };
+      console.error(`Gemini Image Description Error (attempt ${attempt}/${maxRetries}):`, geminiError);
       
       // Check if it's a 503 overload error - check both status and message
-      if (error.status === 503 || error.message?.includes('503') || error.message?.includes('overloaded')) {
+      if (geminiError.status === 503 || geminiError.message?.includes('503') || geminiError.message?.includes('overloaded')) {
         if (attempt < maxRetries) {
           const delay = baseDelay * Math.pow(2, attempt - 1); // Exponential backoff
           console.log(`Retrying image description in ${delay}ms...`);
@@ -149,14 +154,17 @@ Generate ONLY the image description, focusing on the main subject:`;
       }
       
       // Check if it's a 429 quota exceeded error
-      if (error.status === 429 || error.message?.includes('429') || error.message?.includes('quota') || error.message?.includes('exceeded')) {
+      if (geminiError.status === 429 || geminiError.message?.includes('429') || geminiError.message?.includes('quota') || geminiError.message?.includes('exceeded')) {
         console.log('Gemini API quota exceeded, using fallback image description');
         return generateFallbackImageDescription(prompt, category);
       }
       
-      throw new Error(`Failed to generate image description: ${error.message || 'Unknown error'}`);
+      throw new Error(`Failed to generate image description: ${geminiError.message || 'Unknown error'}`);
     }
   }
+  
+  // This should never be reached, but TypeScript requires it
+  throw new Error('Failed to generate image description after all retries');
 }
 
 // Fallback image description generator when Gemini is overloaded
@@ -402,7 +410,7 @@ export async function generateImageUrl(description: string): Promise<string> {
     console.log('Final selected image URL:', selectedImage);
     return selectedImage;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Image Generation Error:', error);
     // Return a reliable fallback image from Pexels
     return 'https://images.pexels.com/photos/3184360/pexels-photo-3184360.jpeg?auto=compress&cs=tinysrgb&w=800&h=600';
@@ -458,10 +466,11 @@ export async function generateAndPublishComplete(
         error: publishResult.error
       };
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const geminiError = error as Error & { status?: number };
     return {
       success: false,
-      error: error.message || 'Failed to generate and publish content'
+      error: geminiError.message || 'Failed to generate and publish content'
     };
   }
 }

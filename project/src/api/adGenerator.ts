@@ -90,14 +90,15 @@ Return ONLY the JSON object, no additional text or formatting.`;
       targetingTips: Array.isArray(adData.targetingTips) ? adData.targetingTips : []
     };
 
-  } catch (error: any) {
-    console.error('Facebook Ad Generation Error:', error);
+  } catch (error: unknown) {
+    const geminiError = error as Error & { status?: number };
+    console.error('Facebook Ad Generation Error:', geminiError);
     
     // Check if it's a 429 quota exceeded error
-    if (error.status === 429 || error.message?.includes('429') || error.message?.includes('quota') || error.message?.includes('exceeded')) {
+    if (geminiError.status === 429 || geminiError.message?.includes('429') || geminiError.message?.includes('quota') || geminiError.message?.includes('exceeded')) {
       throw new Error('Daily API quota exceeded. Please wait 24 hours for quota reset or upgrade your Google Cloud billing plan.');
     }
     
-    throw new Error(`Failed to generate Facebook ad: ${error.message || 'Unknown error'}`);
+    throw new Error(`Failed to generate Facebook ad: ${geminiError.message || 'Unknown error'}`);
   }
 }

@@ -134,7 +134,6 @@ const FacebookAdGenerator: React.FC = () => {
     adName: '',
     headline: '',
     description: '',
-    imageUrl: '',
     callToAction: 'LEARN_MORE',
     landingPageUrl: ''
   });
@@ -573,8 +572,8 @@ const FacebookAdGenerator: React.FC = () => {
       return;
     }
 
-    if (!adFormData.imageUrl.trim()) {
-      setError('Image URL is required.');
+    if (!adResult?.imageUrl) {
+      setError('No image generated. Please generate content first to create an ad.');
       return;
     }
 
@@ -588,7 +587,7 @@ const FacebookAdGenerator: React.FC = () => {
       
       const adData = {
         post_id: `ad_${Date.now()}`,
-        image_url: adFormData.imageUrl,
+        image_url: adResult.imageUrl, // Use generated image instead of form input
         caption: adFormData.description,
         daily_budget_cents: Math.round((adSetResult.dailyBudget || 50) * 100),
         targeting: {
@@ -608,7 +607,7 @@ const FacebookAdGenerator: React.FC = () => {
           adName: adFormData.adName,
           headline: adFormData.headline,
           description: adFormData.description,
-          imageUrl: adFormData.imageUrl
+          imageUrl: adResult.imageUrl // Use generated image
         });
         setSuccessMessage(`Ad created successfully! Ad ID: ${result.ad_id}`);
         setShowAdForm(false);
@@ -617,7 +616,6 @@ const FacebookAdGenerator: React.FC = () => {
           adName: '',
           headline: '',
           description: '',
-          imageUrl: '',
           callToAction: 'LEARN_MORE',
           landingPageUrl: ''
         });
@@ -2023,22 +2021,35 @@ const FacebookAdGenerator: React.FC = () => {
                             </div>
                           </div>
 
-                          {/* Image URL */}
+                          {/* Generated Image Preview */}
                           <div>
-                            <label htmlFor="adImageUrl" className="block text-sm font-medium text-gray-700 mb-2">
-                              Image URL *
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              Ad Image *
                             </label>
-                            <input
-                              id="adImageUrl"
-                              type="url"
-                              value={adFormData.imageUrl}
-                              onChange={(e) => handleAdInputChange('imageUrl', e.target.value)}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
-                              placeholder="https://example.com/image.jpg"
-                            />
-                            <p className="text-xs text-gray-500 mt-1">
-                              Enter a direct link to your ad image (JPG, PNG, or GIF)
-                            </p>
+                            {adResult?.imageUrl ? (
+                              <div className="space-y-3">
+                                <div className="relative">
+                                  <img
+                                    src={adResult.imageUrl}
+                                    alt="Generated ad image"
+                                    className="w-full h-48 object-cover rounded-lg border border-gray-300"
+                                  />
+                                  <div className="absolute top-2 right-2 bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full font-medium">
+                                    Auto-filled from generated content
+                                  </div>
+                                </div>
+                                <p className="text-xs text-green-600 font-medium">
+                                  ✅ Using the image generated in step 1
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="w-full h-48 bg-gray-100 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center">
+                                <div className="text-center text-gray-500">
+                                  <div className="text-sm font-medium">No image generated yet</div>
+                                  <div className="text-xs">Please generate content first to create an ad</div>
+                                </div>
+                              </div>
+                            )}
                           </div>
 
                           {/* Call to Action */}
